@@ -5,4 +5,9 @@ just run ./Make  to compile it if the included  binary does not work for you
 
 connect at localhost:8088 
 
+web-interface with  [/exec output] disabled
 ![web-interface](https://github.com/krywenko/gemibot-web/blob/main/Screenshot_20261221_135850.png)
+
+otherwise it would also show  other content from the scraping or other executable functions
+
+![Alt text](image-path-or-url)
