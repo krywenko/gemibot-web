@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gemibot Web</title>
+  <style>
+    :root { --bg: #0f1115; --panel: #181b22; --border: #2a2f3a; --text: #e6edf3; --muted: #8b949e; --accent: #2f81f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; }
+    header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+    .title { font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #f85149; display: inline-block; }
+    .dot.ok { background: #3fb950; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    button.pill { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.65rem; font-size: 0.8rem; cursor: pointer; }
+    button.pill:hover { border-color: var(--accent); }
+    button.pill.active { background: #1f3a5f; border-color: var(--accent); color: #79c0ff; }
+    #chat { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.65rem; max-width: 900px; width: 100%; margin: 0 auto; }
+    #chat.hide-exec .msg.exec { display: none; }
+    .msg { padding: 0.65rem 0.9rem; border-radius: 8px; white-space: pre-wrap; word-break: break-word; line-height: 1.45; font-size: 0.95rem; }
+    .msg.user { background: #1c2d42; align-self: flex-end; max-width: 82%; border: 1px solid #2b4c75; }
+    .msg.gemini { background: var(--panel); align-self: flex-start; max-width: 90%; border: 1px solid var(--border); }
+    .msg.stream { background: #1d1a2b; border: 1px solid #3c3263; color: #d2a8ff; font-size: 0.88rem; }
+    .msg.exec { background: #12161c; border: 1px solid #30363d; font-family: ui-monospace, monospace; font-size: 0.85rem; color: #a5d6ff; }
+    .msg.dm, .msg.broadcast { background: #162620; border: 1px solid #264d3d; color: #7ee787; }
+    .msg.system, .msg.ping { background: transparent; color: var(--muted); font-size: 0.85rem; padding: 0.2rem 0.5rem; }
+    .msg.error { background: #2d1418; border: 1px solid #6e262e; color: #ffa198; }
+    footer { background: var(--panel); border-top: 1px solid var(--border); padding: 0.75rem 1rem; }
+    form { display: flex; gap: 0.5rem; max-width: 900px; margin: 0 auto; }
+    input { flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.7rem 0.9rem; font-size: 0.95rem; outline: none; }
+    input:focus { border-color: var(--accent); }
+    button.send { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 0 1.2rem; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title"><span id="dot" class="dot"></span> Gemibot Web <span id="userLabel" style="color:var(--muted);font-weight:400;font-size:0.85rem;"></span></div>
+    <div class="controls">
+      <button class="pill" id="btnBackend" onclick="toggleBackend()">Backend: gemini</button>
+      <button class="pill" id="btnThread" onclick="toggleThread()">Thread: Global</button>
+      <button class="pill" id="btnExec" onclick="toggleExec()">Exec: Show</button>
+      <button class="pill" id="btnMute" onclick="toggleMute()">Streams: On</button>
+      <button class="pill" onclick="sendCmd('/users')">Users</button>
+      <button class="pill" onclick="sendCmd('/ping')">Ping</button>
+      <button class="pill" onclick="clearChat()">Clear</button>
+    </div>
+  </header>
+
+  <div id="chat"></div>
+
+  <footer>
+    <form id="form">
+      <input id="prompt" placeholder="Message Gemibot, @user, @all, or /cmd (/exec, /memory, /remember, /keywords)..." autocomplete="off" required />
+      <button class="send" type="submit">Send</button>
+    </form>
+  </footer>
+
+  <script>
+    const chat = document.getElementById('chat');
+    const dot = document.getElementById('dot');
+    const state = { backend: 'gemini', private: false, mute: false, hide_exec: false };
+
+    function appendMsg(cls, text) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + cls;
+      div.textContent = text;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function updateButtons() {
+      document.getElementById('btnBackend').textContent = 'Backend: ' + state.backend;
+      document.getElementById('btnThread').textContent = 'Thread: ' + (state.private ? 'Private' : 'Global');
+      document.getElementById('btnThread').classList.toggle('active', state.private);
+      document.getElementById('btnExec').textContent = 'Exec: ' + (state.hide_exec ? 'Hidden' : 'Show');
+      document.getElementById('btnExec').classList.toggle('active', state.hide_exec);
+      chat.classList.toggle('hide-exec', state.hide_exec);
+      document.getElementById('btnMute').textContent = 'Streams: ' + (state.mute ? 'Muted' : 'On');
+      document.getElementById('btnMute').classList.toggle('active', state.mute);
+    }
+
+    async function syncState() {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      state.backend = data.backend;
+      state.private = data.private;
+      state.mute = data.mute;
+      state.hide_exec = data.hide_exec;
+      dot.classList.toggle('ok', data.connected);
+      document.getElementById('userLabel').textContent = '(' + data.user_id + ' -> ' + data.target + ')';
+      updateButtons();
+    }
+
+    async function sendCmd(text) {
+      if (!text.startsWith('/')) appendMsg('user', text);
+      await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      syncState();
+    }
+
+    function toggleBackend() { sendCmd(state.backend === 'gemini' ? '/offline' : '/online'); }
+    function toggleThread() { sendCmd(state.private ? '/global' : '/private'); }
+    function toggleExec() { sendCmd('/execview'); }
+    function toggleMute() { sendCmd('/silent'); }
+    function clearChat() { chat.innerHTML = ''; sendCmd('/clear'); }
+
+    document.getElementById('form').onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById('prompt');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      if (val === '/clear' || val === '/reset') { clearChat(); return; }
+      sendCmd(val);
+    };
+
+    const evtSource = new EventSource('/events');
+    evtSource.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      const t = msg.type || 'system';
+      const txt = msg.text || '';
+      if (t === 'gemini') appendMsg('gemini', txt);
+      else if (t === 'stream') appendMsg('stream', '[Stream AI] ' + txt);
+      else if (t === 'exec') appendMsg('exec', '[Exec Output]\n' + txt);
+      else if (t === 'dm') appendMsg('dm', '[DM from ' + (msg.from || 'unknown') + ']: ' + txt);
+      else if (t === 'dm_sent') appendMsg('system', '[Sent DM to @' + (msg.to || 'unknown') + ']');
+      else if (t === 'broadcast') appendMsg('broadcast', '[@all from ' + (msg.from || 'unknown') + ']: ' + txt);
+      else if (t === 'ping') { if (msg.backend) { state.backend = msg.backend; updateButtons(); } appendMsg('ping', txt); }
+      else if (t === 'error') appendMsg('error', 'Error: ' + txt);
+      else appendMsg('system', txt);
+    };
+
+    syncState();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+ 
+g++ -O2 -std=c++17 gemibot-web.cpp -o gemibot-web -lpthread
