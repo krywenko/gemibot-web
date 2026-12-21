@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -18,7 +18,10 @@
     button.pill.active { background: #1f3a5f; border-color: var(--accent); color: #79c0ff; }
     #chat { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.65rem; max-width: 900px; width: 100%; margin: 0 auto; }
     #chat.hide-exec .msg.exec { display: none; }
-    .msg { padding: 0.65rem 0.9rem; border-radius: 8px; white-space: pre-wrap; word-break: break-word; line-height: 1.45; font-size: 0.95rem; }
+    .msg { position: relative; padding: 0.65rem 0.9rem; border-radius: 8px; white-space: pre-wrap; word-break: break-word; line-height: 1.45; font-size: 0.95rem; }
+    .msg.has-copy { padding-right: 4.2rem; }
+    .copy-btn { position: absolute; top: 0.45rem; right: 0.45rem; background: #21262d; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 0.2rem 0.45rem; font-size: 0.72rem; cursor: pointer; opacity: 0.75; }
+    .msg:hover .copy-btn, .copy-btn:focus { opacity: 1; color: var(--text); border-color: var(--accent); }
     .msg.user { background: #1c2d42; align-self: flex-end; max-width: 82%; border: 1px solid #2b4c75; }
     .msg.gemini { background: var(--panel); align-self: flex-start; max-width: 90%; border: 1px solid var(--border); }
     .msg.stream { background: #1d1a2b; border: 1px solid #3c3263; color: #d2a8ff; font-size: 0.88rem; }
@@ -61,10 +64,47 @@
     const dot = document.getElementById('dot');
     const state = { backend: 'gemini', private: false, mute: false, hide_exec: false };
 
+    function copyText(text, btn) {
+      const done = () => {
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+
+    function fallbackCopy(text, done) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      done();
+    }
+
     function appendMsg(cls, text) {
       const div = document.createElement('div');
       div.className = 'msg ' + cls;
-      div.textContent = text;
+      const body = document.createElement('span');
+      body.textContent = text;
+      div.appendChild(body);
+
+      if (cls !== 'system' && cls !== 'ping') {
+        div.classList.add('has-copy');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'copy-btn';
+        btn.textContent = 'Copy';
+        btn.onclick = () => copyText(text, btn);
+        div.appendChild(btn);
+      }
+
       chat.appendChild(div);
       chat.scrollTop = chat.scrollHeight;
     }
@@ -138,3 +178,4 @@
   </script>
 </body>
 </html>
+
