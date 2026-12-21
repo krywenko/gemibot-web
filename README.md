@@ -4,3 +4,5 @@ web interface for gemini-cli-bot  and gemini-cli-bot v2.   if using V2 then it a
 just run ./Make  to compile it if the included  binary does not work for you
 
 connect at localhost:8088 
+
+![web-interface](https://github.com/krywenko/gemibot-web/blob/main/Screenshot_20261221_135850.png)
