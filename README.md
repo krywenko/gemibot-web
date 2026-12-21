@@ -1,5 +1,5 @@
 # gemibot-web
-web interface for gemini-cli-bot  and gemini-cli-bot v2.   if using V2 then it allows you to ping  local LMM host and online genini servers.  you can enable/disable   [/Exec outputs ]  for a clean output. so if webscraping it only displays the final answer and not  pages and pages of   scraping information or other  background  information. it also has password and  user  locks.  so  the chat and  collaboration works within  browser windows 
+web interface for gemini-cli-bot  and gemini-cli-bot v2.   if using V2 then it allows you to ping  local LMM host and online genini servers.  you can enable/disable   [/Exec outputs ]  for a clean output. so if webscraping it only displays the final answer and not  pages and pages of   scraping information or other  background  information. it also has password and  user  locks.  plus  the chat and  collaboration works within  browser windows 
 
 just run ./Make  to compile it if the included  binary does not work for you
 
