@@ -10,4 +10,4 @@ web-interface with  [/exec output] disabled
 
 otherwise it would also show  other content from the scraping or other executable functions
 
-![Alt text](image-path-or-url)
+![/exec Output](https://github.com/krywenko/gemibot-web/blob/main/Screenshot_20261221_135808.png)
