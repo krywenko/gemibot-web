@@ -68,6 +68,7 @@
       <span id="userLabel" style="color:var(--muted);font-weight:400;font-size:0.85rem;"></span>
     </div>
     <div class="controls">
+      <button class="pill" id="btnVoice" onclick="toggleVoice()">Voice: Off</button>
       <button class="pill" id="btnBackend" onclick="toggleBackend()">Backend: gemini</button>
       <button class="pill" id="btnThread" onclick="toggleThread()">Thread: Global</button>
       <button class="pill" id="btnExec" onclick="toggleExec()">Exec: Show</button>
@@ -95,6 +96,7 @@
         <form id="form">
           <input id="prompt" placeholder="Message Gemibot, @user, @all, or /cmd (/exec, /memory, /remember, /keywords)..." autocomplete="off" required />
           <button class="send" type="submit">Send</button>
+          <button class="pill" type="button" id="btnMic" onclick="toggleMic()" title="Voice input">Mic</button>
         </form>
       </footer>
     </div>
@@ -105,7 +107,7 @@
     const dot = document.getElementById('dot');
     const sidebar = document.getElementById('sidebar');
     const projectList = document.getElementById('projectList');
-    const state = { user_id: 'default', backend: 'gemini', private: false, mute: false, hide_exec: false, active_id: null, msgs: new Array() };
+    const state = { user_id: 'default', backend: 'gemini', private: false, mute: false, hide_exec: false, voice: false, active_id: null, msgs: new Array() };
     let storageReady = false;
 
     function keyActive() { return 'gb_active_' + state.user_id; }
@@ -295,6 +297,97 @@ done();
       return html;
     }
 
+    function stripMarkdownForSpeech(raw) {
+      const bt = String.fromCharCode(96);
+      const fence = bt + bt + bt;
+      const fenceRe = new RegExp(fence + '[\\s\\S]*?' + fence, 'g');
+      return raw
+        .replace(fenceRe, ' code block omitted. ')
+        .replace(/[*#_~>]/g, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function speakText(raw, btn) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      if (btn && btn.dataset.speaking === '1') {
+        btn.dataset.speaking = '0';
+        btn.textContent = 'Speak';
+        return;
+      }
+      const clean = stripMarkdownForSpeech(raw);
+      if (!clean) return;
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.rate = 1.05;
+      if (btn) {
+        btn.dataset.speaking = '1';
+        btn.textContent = 'Stop';
+        utter.onend = function() { btn.dataset.speaking = '0'; btn.textContent = 'Speak'; };
+        utter.onerror = function() { btn.dataset.speaking = '0'; btn.textContent = 'Speak'; };
+      }
+      window.speechSynthesis.speak(utter);
+    }
+
+    function toggleVoice() {
+      state.voice = !state.voice;
+      if (!state.voice && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      const b = document.getElementById('btnVoice');
+      b.textContent = 'Voice: ' + (state.voice ? 'On' : 'Off');
+      b.classList.toggle('active', state.voice);
+    }
+
+    let recognizer = null;
+    let listening = false;
+    function setupSTT() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const micBtn = document.getElementById('btnMic');
+      if (!SR) {
+        micBtn.style.display = 'none';
+        return;
+      }
+      recognizer = new SR();
+      recognizer.lang = 'en-US';
+      recognizer.interimResults = true;
+      recognizer.continuous = false;
+
+      recognizer.onstart = function() {
+        listening = true;
+        micBtn.classList.add('active');
+        micBtn.textContent = 'Listening...';
+      };
+      recognizer.onresult = function(e) {
+        let transcript = '';
+        for (let i = 0; i < e.results.length; i++) {
+          transcript += e.results[i][0].transcript;
+        }
+        document.getElementById('prompt').value = transcript;
+      };
+      recognizer.onend = function() {
+        listening = false;
+        micBtn.classList.remove('active');
+        micBtn.textContent = 'Mic';
+        const val = document.getElementById('prompt').value.trim();
+        if (val) {
+          document.getElementById('prompt').value = '';
+          sendCmd(val);
+        }
+      };
+      recognizer.onerror = function(e) {
+        listening = false;
+        micBtn.classList.remove('active');
+        micBtn.textContent = 'Mic';
+        appendMsg('error', 'Mic error: ' + e.error + ' (requires localhost or HTTPS)', false);
+      };
+    }
+
+    function toggleMic() {
+      if (!recognizer) return;
+      if (listening) recognizer.stop();
+      else recognizer.start();
+    }
+
 
 function appendMsg(cls, text, save) {
 if (save === undefined) save = true;
@@ -323,6 +416,19 @@ if (state.msgs.length > 200) state.msgs.shift();
 persistChat();
 }
 }
+
+        if (cls === 'gemini' && 'speechSynthesis' in window) {
+          const sbtn = document.createElement('button');
+          sbtn.type = 'button';
+          sbtn.className = 'copy-btn';
+          sbtn.style.right = '3.6rem';
+          sbtn.textContent = 'Speak';
+          sbtn.onclick = function() { speakText(text, sbtn); };
+          div.appendChild(sbtn);
+          if (save && state.voice) speakText(text, sbtn);
+        }
+
+
 chat.appendChild(div);
 chat.scrollTop = chat.scrollHeight;
 }
@@ -382,6 +488,7 @@ else if (t === 'ping') { if (msg.backend) { state.backend = msg.backend; updateB
 else if (t === 'error') appendMsg('error', 'Error: ' + txt, true);
 else appendMsg('system', txt, false);
 };
+setupSTT();
 syncState();
   </script>
 </body>
