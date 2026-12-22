@@ -38,7 +38,7 @@ WantedBy=multi-user.target
 
 Enable & Start on Linux
 ```
-bash
+
 sudo systemctl daemon-reload
 sudo systemctl enable --now gemibot-web.service
 sudo systemctl status gemibot-web.service
