@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -7,8 +7,8 @@
   <style>
     :root { --bg: #0f1115; --panel: #181b22; --border: #2a2f3a; --text: #e6edf3; --muted: #8b949e; --accent: #2f81f7; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; }
-    header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; z-index: 10; }
     .title { font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
     .dot { width: 10px; height: 10px; border-radius: 50%; background: #f85149; display: inline-block; }
     .dot.ok { background: #3fb950; }
@@ -16,12 +16,27 @@
     button.pill { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.65rem; font-size: 0.8rem; cursor: pointer; }
     button.pill:hover { border-color: var(--accent); }
     button.pill.active { background: #1f3a5f; border-color: var(--accent); color: #79c0ff; }
+    .workspace { flex: 1; display: flex; overflow: hidden; position: relative; }
+    aside#sidebar { width: 250px; background: #13161c; border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    aside#sidebar.collapsed { display: none; }
+    .side-head { padding: 0.7rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+    .side-actions { display: flex; gap: 0.35rem; padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--border); }
+    .side-actions button { flex: 1; font-size: 0.78rem; }
+    #projectList { flex: 1; overflow-y: auto; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+    .proj-item { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.6rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
+    .proj-item:hover, .proj-item.active { border-color: var(--accent); }
+    .proj-item.active { background: #1a2638; }
+    .proj-name { font-size: 0.85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .proj-date { font-size: 0.7rem; color: var(--muted); }
+    .proj-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 0 0.2rem; }
+    .proj-del:hover { color: #f85149; }
+    .main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
     #chat { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.65rem; max-width: 900px; width: 100%; margin: 0 auto; }
     #chat.hide-exec .msg.exec { display: none; }
     .msg { position: relative; padding: 0.65rem 0.9rem; border-radius: 8px; white-space: pre-wrap; word-break: break-word; line-height: 1.45; font-size: 0.95rem; }
     .msg.has-copy { padding-right: 4.2rem; }
     .copy-btn { position: absolute; top: 0.45rem; right: 0.45rem; background: #21262d; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 0.2rem 0.45rem; font-size: 0.72rem; cursor: pointer; opacity: 0.75; }
-    .msg:hover .copy-btn, .copy-btn:focus { opacity: 1; color: var(--text); border-color: var(--accent); }
+    .msg:hover .copy-btn { opacity: 1; color: var(--text); border-color: var(--accent); }
     .msg.user { background: #1c2d42; align-self: flex-end; max-width: 82%; border: 1px solid #2b4c75; }
     .msg.gemini { background: var(--panel); align-self: flex-start; max-width: 90%; border: 1px solid var(--border); }
     .msg.stream { background: #1d1a2b; border: 1px solid #3c3263; color: #d2a8ff; font-size: 0.88rem; }
@@ -38,7 +53,11 @@
 </head>
 <body>
   <header>
-    <div class="title"><span id="dot" class="dot"></span> Gemibot Web <span id="userLabel" style="color:var(--muted);font-weight:400;font-size:0.85rem;"></span></div>
+    <div class="title">
+      <button class="pill active" id="btnSidebar" onclick="toggleSidebar()">Projects</button>
+      <span id="dot" class="dot"></span> Gemibot Web
+      <span id="userLabel" style="color:var(--muted);font-weight:400;font-size:0.85rem;"></span>
+    </div>
     <div class="controls">
       <button class="pill" id="btnBackend" onclick="toggleBackend()">Backend: gemini</button>
       <button class="pill" id="btnThread" onclick="toggleThread()">Thread: Global</button>
@@ -46,136 +65,257 @@
       <button class="pill" id="btnMute" onclick="toggleMute()">Streams: On</button>
       <button class="pill" onclick="sendCmd('/users')">Users</button>
       <button class="pill" onclick="sendCmd('/ping')">Ping</button>
-      <button class="pill" onclick="clearChat()">Clear</button>
+      <button class="pill" onclick="saveCurrentProject()">Save</button>
+      <button class="pill" onclick="newChat()">Clear</button>
     </div>
   </header>
 
-  <div id="chat"></div>
+  <div class="workspace">
+    <aside id="sidebar">
+      <div class="side-head"><span>SAVED PROJECTS</span></div>
+      <div class="side-actions">
+        <button class="pill" onclick="saveCurrentProject()">+ Save</button>
+        <button class="pill" onclick="newChat()">+ New</button>
+      </div>
+      <div id="projectList"></div>
+    </aside>
 
-  <footer>
-    <form id="form">
-      <input id="prompt" placeholder="Message Gemibot, @user, @all, or /cmd (/exec, /memory, /remember, /keywords)..." autocomplete="off" required />
-      <button class="send" type="submit">Send</button>
-    </form>
-  </footer>
+    <div class="main-col">
+      <div id="chat"></div>
+      <footer>
+        <form id="form">
+          <input id="prompt" placeholder="Message Gemibot, @user, @all, or /cmd (/exec, /memory, /remember, /keywords)..." autocomplete="off" required />
+          <button class="send" type="submit">Send</button>
+        </form>
+      </footer>
+    </div>
+  </div>
 
   <script>
     const chat = document.getElementById('chat');
     const dot = document.getElementById('dot');
-    const state = { backend: 'gemini', private: false, mute: false, hide_exec: false };
+    const sidebar = document.getElementById('sidebar');
+    const projectList = document.getElementById('projectList');
+    const state = { user_id: 'default', backend: 'gemini', private: false, mute: false, hide_exec: false, active_id: null, msgs: new Array() };
+    let storageReady = false;
 
-    function copyText(text, btn) {
-      const done = () => {
-        btn.textContent = 'Copied';
-        setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
-      };
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-      } else {
-        fallbackCopy(text, done);
+    function keyActive() { return 'gb_active_' + state.user_id; }
+    function keyProjs() { return 'gb_projs_' + state.user_id; }
+
+    function getProjects() {
+      try { const r = localStorage.getItem(keyProjs()); return r ? JSON.parse(r) : new Array(); } catch (e) { return new Array(); }
+    }
+
+    function setProjects(list) {
+      try { localStorage.setItem(keyProjs(), JSON.stringify(list)); } catch (e) {}
+    }
+
+    function persistChat() {
+      try {
+        localStorage.setItem(keyActive(), JSON.stringify(state.msgs));
+        if (state.active_id) {
+          const list = getProjects();
+          for (let i = 0; i < list.length; i++) {
+            if (list.at(i).id === state.active_id) {
+              list.at(i).msgs = state.msgs;
+              list.at(i).updated = new Date().toLocaleTimeString();
+              setProjects(list);
+              renderProjects();
+              break;
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function restoreChat() {
+      try {
+        const r = localStorage.getItem(keyActive());
+        if (!r) return;
+        const saved = JSON.parse(r);
+        chat.innerHTML = '';
+        state.msgs = new Array();
+        for (let i = 0; i < saved.length; i++) appendMsg(saved.at(i).cls, saved.at(i).text, false);
+      } catch (e) {}
+    }
+
+    function renderProjects() {
+      const list = getProjects();
+      projectList.innerHTML = '';
+      for (let i = 0; i < list.length; i++) {
+        const p = list.at(i);
+        const row = document.createElement('div');
+        row.className = 'proj-item' + (p.id === state.active_id ? ' active' : '');
+        const info = document.createElement('div');
+        info.style.cssText = 'flex:1;min-width:0;';
+        info.onclick = function() { loadProject(p.id); };
+        const nm = document.createElement('div');
+        nm.className = 'proj-name';
+        nm.textContent = p.name;
+        const dt = document.createElement('div');
+        dt.className = 'proj-date';
+        dt.textContent = p.msgs.length + ' msgs • ' + p.updated;
+        info.appendChild(nm);
+        info.appendChild(dt);
+        const del = document.createElement('button');
+        del.className = 'proj-del';
+        del.textContent = '×';
+        del.onclick = function(e) { e.stopPropagation(); deleteProject(p.id); };
+        row.appendChild(info);
+        row.appendChild(del);
+        projectList.appendChild(row);
       }
     }
 
-    function fallbackCopy(text, done) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(ta);
-      done();
-    }
-
-    function appendMsg(cls, text) {
-      const div = document.createElement('div');
-      div.className = 'msg ' + cls;
-      const body = document.createElement('span');
-      body.textContent = text;
-      div.appendChild(body);
-
-      if (cls !== 'system' && cls !== 'ping') {
-        div.classList.add('has-copy');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'copy-btn';
-        btn.textContent = 'Copy';
-        btn.onclick = () => copyText(text, btn);
-        div.appendChild(btn);
+    function saveCurrentProject() {
+      if (state.msgs.length === 0) return;
+      let def = 'Project ' + (getProjects().length + 1);
+      for (let i = 0; i < state.msgs.length; i++) {
+        if (state.msgs.at(i).cls === 'user') { def = state.msgs.at(i).text.slice(0, 32); break; }
       }
-
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
-    }
-
-    function updateButtons() {
-      document.getElementById('btnBackend').textContent = 'Backend: ' + state.backend;
-      document.getElementById('btnThread').textContent = 'Thread: ' + (state.private ? 'Private' : 'Global');
-      document.getElementById('btnThread').classList.toggle('active', state.private);
-      document.getElementById('btnExec').textContent = 'Exec: ' + (state.hide_exec ? 'Hidden' : 'Show');
-      document.getElementById('btnExec').classList.toggle('active', state.hide_exec);
-      chat.classList.toggle('hide-exec', state.hide_exec);
-      document.getElementById('btnMute').textContent = 'Streams: ' + (state.mute ? 'Muted' : 'On');
-      document.getElementById('btnMute').classList.toggle('active', state.mute);
-    }
-
-    async function syncState() {
-      const res = await fetch('/api/state');
-      const data = await res.json();
-      state.backend = data.backend;
-      state.private = data.private;
-      state.mute = data.mute;
-      state.hide_exec = data.hide_exec;
-      dot.classList.toggle('ok', data.connected);
-      document.getElementById('userLabel').textContent = '(' + data.user_id + ' -> ' + data.target + ')';
-      updateButtons();
-    }
-
-    async function sendCmd(text) {
-      if (!text.startsWith('/')) appendMsg('user', text);
-      await fetch('/api/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
-      });
-      syncState();
-    }
-
-    function toggleBackend() { sendCmd(state.backend === 'gemini' ? '/offline' : '/online'); }
-    function toggleThread() { sendCmd(state.private ? '/global' : '/private'); }
-    function toggleExec() { sendCmd('/execview'); }
-    function toggleMute() { sendCmd('/silent'); }
-    function clearChat() { chat.innerHTML = ''; sendCmd('/clear'); }
-
-    document.getElementById('form').onsubmit = (e) => {
-      e.preventDefault();
-      const input = document.getElementById('prompt');
-      const val = input.value.trim();
-      if (!val) return;
-      input.value = '';
-      if (val === '/clear' || val === '/reset') { clearChat(); return; }
-      sendCmd(val);
-    };
-
-    const evtSource = new EventSource('/events');
-    evtSource.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      const t = msg.type || 'system';
-      const txt = msg.text || '';
-      if (t === 'gemini') appendMsg('gemini', txt);
-      else if (t === 'stream') appendMsg('stream', '[Stream AI] ' + txt);
-      else if (t === 'exec') appendMsg('exec', '[Exec Output]\n' + txt);
-      else if (t === 'dm') appendMsg('dm', '[DM from ' + (msg.from || 'unknown') + ']: ' + txt);
-      else if (t === 'dm_sent') appendMsg('system', '[Sent DM to @' + (msg.to || 'unknown') + ']');
-      else if (t === 'broadcast') appendMsg('broadcast', '[@all from ' + (msg.from || 'unknown') + ']: ' + txt);
-      else if (t === 'ping') { if (msg.backend) { state.backend = msg.backend; updateButtons(); } appendMsg('ping', txt); }
-      else if (t === 'error') appendMsg('error', 'Error: ' + txt);
-      else appendMsg('system', txt);
-    };
-
-    syncState();
+      const title = prompt('Project bookmark name:', def);
+      if (!title) return;
+      const list = getProjects();
+      const id = 'p_' + Date.now();
+list.unshift({ id: id, name: title.trim(), updated: new Date().toLocaleDateString(), msgs: state.msgs.slice() });
+setProjects(list);
+state.active_id = id;
+renderProjects();
+appendMsg('system', '[Saved "' + title.trim() + '"]', false);
+}
+function loadProject(id) {
+const list = getProjects();
+for (let i = 0; i < list.length; i++) {
+if (list.at(i).id === id) {
+state.active_id = id;
+chat.innerHTML = '';
+state.msgs = new Array();
+for (let j = 0; j < list.at(i).msgs.length; j++) appendMsg(list.at(i).msgs.at(j).cls, list.at(i).msgs.at(j).text, false);
+persistChat();
+renderProjects();
+appendMsg('system', '[Loaded "' + list.at(i).name + '"]', false);
+return;
+}
+}
+}
+function deleteProject(id) {
+const list = getProjects();
+const next = new Array();
+for (let i = 0; i < list.length; i++) { if (list.at(i).id !== id) next.push(list.at(i)); }
+if (state.active_id === id) state.active_id = null;
+setProjects(next);
+renderProjects();
+}
+function newChat() {
+state.active_id = null;
+state.msgs = new Array();
+chat.innerHTML = '';
+persistChat();
+renderProjects();
+sendCmd('/clear');
+}
+function toggleSidebar() {
+sidebar.classList.toggle('collapsed');
+document.getElementById('btnSidebar').classList.toggle('active', !sidebar.classList.contains('collapsed'));
+}
+function copyText(text, btn) {
+const done = function() { btn.textContent = 'Copied'; setTimeout(function() { btn.textContent = 'Copy'; }, 1500); };
+if (navigator.clipboard && window.isSecureContext) {
+navigator.clipboard.writeText(text).then(done).catch(function() { fallbackCopy(text, done); });
+} else { fallbackCopy(text, done); }
+}
+function fallbackCopy(text, done) {
+const ta = document.createElement('textarea');
+ta.value = text;
+ta.style.position = 'fixed';
+ta.style.opacity = '0';
+document.body.appendChild(ta);
+ta.select();
+try { document.execCommand('copy'); } catch (e) {}
+document.body.removeChild(ta);
+done();
+}
+function appendMsg(cls, text, save) {
+if (save === undefined) save = true;
+const div = document.createElement('div');
+div.className = 'msg ' + cls;
+const body = document.createElement('span');
+body.textContent = text;
+div.appendChild(body);
+if (cls !== 'system' && cls !== 'ping') {
+div.classList.add('has-copy');
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'copy-btn';
+btn.textContent = 'Copy';
+btn.onclick = function() { copyText(text, btn); };
+div.appendChild(btn);
+if (save) {
+state.msgs.push({ cls: cls, text: text });
+if (state.msgs.length > 200) state.msgs.shift();
+persistChat();
+}
+}
+chat.appendChild(div);
+chat.scrollTop = chat.scrollHeight;
+}
+function updateButtons() {
+document.getElementById('btnBackend').textContent = 'Backend: ' + state.backend;
+document.getElementById('btnThread').textContent = 'Thread: ' + (state.private ? 'Private' : 'Global');
+document.getElementById('btnThread').classList.toggle('active', state.private);
+document.getElementById('btnExec').textContent = 'Exec: ' + (state.hide_exec ? 'Hidden' : 'Show');
+document.getElementById('btnExec').classList.toggle('active', state.hide_exec);
+chat.classList.toggle('hide-exec', state.hide_exec);
+document.getElementById('btnMute').textContent = 'Streams: ' + (state.mute ? 'Muted' : 'On');
+document.getElementById('btnMute').classList.toggle('active', state.mute);
+}
+async function syncState() {
+const res = await fetch('/api/state');
+const data = await res.json();
+state.user_id = data.user_id;
+state.backend = data.backend;
+state.private = data.private;
+state.mute = data.mute;
+state.hide_exec = data.hide_exec;
+dot.classList.toggle('ok', data.connected);
+document.getElementById('userLabel').textContent = '(' + data.user_id + ' -> ' + data.target + ')';
+updateButtons();
+if (!storageReady) { storageReady = true; restoreChat(); renderProjects(); }
+}
+async function sendCmd(text) {
+if (!text.startsWith('/')) appendMsg('user', text, true);
+await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text }) });
+syncState();
+}
+function toggleBackend() { sendCmd(state.backend === 'gemini' ? '/offline' : '/online'); }
+function toggleThread() { sendCmd(state.private ? '/global' : '/private'); }
+function toggleExec() { sendCmd('/execview'); }
+function toggleMute() { sendCmd('/silent'); }
+document.getElementById('form').onsubmit = function(e) {
+e.preventDefault();
+const input = document.getElementById('prompt');
+const val = input.value.trim();
+if (!val) return;
+input.value = '';
+if (val === '/clear' || val === '/reset') { newChat(); return; }
+sendCmd(val);
+};
+const evtSource = new EventSource('/events');
+evtSource.onmessage = function(e) {
+const msg = JSON.parse(e.data);
+const t = msg.type || 'system';
+const txt = msg.text || '';
+if (t === 'gemini') appendMsg('gemini', txt, true);
+else if (t === 'stream') appendMsg('stream', '[Stream AI] ' + txt, true);
+else if (t === 'exec') appendMsg('exec', '[Exec Output]\n' + txt, true);
+else if (t === 'dm') appendMsg('dm', '[DM from ' + (msg.from || 'unknown') + ']: ' + txt, true);
+else if (t === 'dm_sent') appendMsg('system', '[Sent DM to @' + (msg.to || 'unknown') + ']', false);
+else if (t === 'broadcast') appendMsg('broadcast', '[@all from ' + (msg.from || 'unknown') + ']: ' + txt, true);
+else if (t === 'ping') { if (msg.backend) { state.backend = msg.backend; updateButtons(); } appendMsg('ping', txt, false); }
+else if (t === 'error') appendMsg('error', 'Error: ' + txt, true);
+else appendMsg('system', txt, false);
+};
+syncState();
   </script>
 </body>
 </html>
-
