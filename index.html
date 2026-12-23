@@ -113,23 +113,38 @@
     function keyActive() { return 'gb_active_' + state.user_id; }
     function keyProjs() { return 'gb_projs_' + state.user_id; }
 
-    function getProjects() {
-      try { const r = localStorage.getItem(keyProjs()); return r ? JSON.parse(r) : new Array(); } catch (e) { return new Array(); }
+        function getProjects() {
+      try {
+        const r = localStorage.getItem(keyProjs());
+        if (!r) return new Array();
+        const parsed = JSON.parse(r);
+        if (!Array.isArray(parsed)) return new Array();
+        return parsed;
+      } catch (e) {
+        localStorage.removeItem(keyProjs());
+        return new Array();
+      }
     }
 
     function setProjects(list) {
-      try { localStorage.setItem(keyProjs(), JSON.stringify(list)); } catch (e) {}
+      try {
+        localStorage.setItem(keyProjs(), JSON.stringify(list));
+        return true;
+      } catch (e) {
+        appendMsg('error', 'Browser storage blocked or full: ' + e.message, false);
+        return false;
+      }
     }
-
     function persistChat() {
       try {
         localStorage.setItem(keyActive(), JSON.stringify(state.msgs));
         if (state.active_id) {
           const list = getProjects();
           for (let i = 0; i < list.length; i++) {
-            if (list.at(i).id === state.active_id) {
-              list.at(i).msgs = state.msgs;
-              list.at(i).updated = new Date().toLocaleTimeString();
+            const p = list.slice(i, i + 1).pop();
+            if (p && p.id === state.active_id) {
+              p.msgs = state.msgs.slice();
+              p.updated = new Date().toLocaleTimeString();
               setProjects(list);
               renderProjects();
               break;
@@ -146,85 +161,141 @@
         const saved = JSON.parse(r);
         chat.innerHTML = '';
         state.msgs = new Array();
-        for (let i = 0; i < saved.length; i++) appendMsg(saved.at(i).cls, saved.at(i).text, false);
+        for (let i = 0; i < saved.length; i++) {
+          const m = saved.slice(i, i + 1).pop();
+          if (m) {
+            appendMsg(m.cls, m.text, false);
+            state.msgs.push({ cls: m.cls, text: m.text });
+          }
+        }
       } catch (e) {}
     }
 
     function renderProjects() {
+      const box = document.getElementById('projectList');
+      if (!box) return;
       const list = getProjects();
-      projectList.innerHTML = '';
+      box.innerHTML = '';
+
+      if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'color:var(--muted);font-size:0.8rem;padding:0.75rem;text-align:center;';
+        empty.textContent = 'No saved projects yet.';
+        box.appendChild(empty);
+        return;
+      }
+
       for (let i = 0; i < list.length; i++) {
-        const p = list.at(i);
+        const p = list.slice(i, i + 1).pop();
+        if (!p || !p.id) continue;
+        const arr = p.msgs || p.messages || new Array();
         const row = document.createElement('div');
         row.className = 'proj-item' + (p.id === state.active_id ? ' active' : '');
+
         const info = document.createElement('div');
         info.style.cssText = 'flex:1;min-width:0;';
         info.onclick = function() { loadProject(p.id); };
+
         const nm = document.createElement('div');
         nm.className = 'proj-name';
-        nm.textContent = p.name;
+        nm.textContent = p.name || 'Untitled';
+
         const dt = document.createElement('div');
         dt.className = 'proj-date';
-        dt.textContent = p.msgs.length + ' msgs • ' + p.updated;
+        dt.textContent = arr.length + ' msgs • ' + (p.updated || '');
+
         info.appendChild(nm);
         info.appendChild(dt);
+
         const del = document.createElement('button');
         del.className = 'proj-del';
         del.textContent = '×';
         del.onclick = function(e) { e.stopPropagation(); deleteProject(p.id); };
+
         row.appendChild(info);
         row.appendChild(del);
-        projectList.appendChild(row);
+        box.appendChild(row);
       }
     }
 
     function saveCurrentProject() {
-      if (state.msgs.length === 0) return;
+      if (!state.msgs || state.msgs.length === 0) {
+        appendMsg('system', '[Nothing to save yet — send a message first]', false);
+        return;
+      }
       let def = 'Project ' + (getProjects().length + 1);
       for (let i = 0; i < state.msgs.length; i++) {
-        if (state.msgs.at(i).cls === 'user') { def = state.msgs.at(i).text.slice(0, 32); break; }
+        const m = state.msgs.slice(i, i + 1).pop();
+        if (m && m.cls === 'user') { def = m.text.slice(0, 32); break; }
       }
       const title = prompt('Project bookmark name:', def);
       if (!title) return;
+
       const list = getProjects();
       const id = 'p_' + Date.now();
-list.unshift({ id: id, name: title.trim(), updated: new Date().toLocaleDateString(), msgs: state.msgs.slice() });
-setProjects(list);
-state.active_id = id;
-renderProjects();
-appendMsg('system', '[Saved "' + title.trim() + '"]', false);
-}
-function loadProject(id) {
-const list = getProjects();
-for (let i = 0; i < list.length; i++) {
-if (list.at(i).id === id) {
-state.active_id = id;
-chat.innerHTML = '';
-state.msgs = new Array();
-for (let j = 0; j < list.at(i).msgs.length; j++) appendMsg(list.at(i).msgs.at(j).cls, list.at(i).msgs.at(j).text, false);
-persistChat();
-renderProjects();
-appendMsg('system', '[Loaded "' + list.at(i).name + '"]', false);
-return;
-}
-}
-}
-function deleteProject(id) {
-const list = getProjects();
-const next = new Array();
-for (let i = 0; i < list.length; i++) { if (list.at(i).id !== id) next.push(list.at(i)); }
-if (state.active_id === id) state.active_id = null;
-setProjects(next);
-renderProjects();
-}
-function newChat() {
-state.active_id = null;
-state.msgs = new Array();
-chat.innerHTML = '';
-persistChat();
-renderProjects();
-sendCmd('/clear');
-}
+      list.unshift({
+        id: id,
+        name: title.trim(),
+        updated: new Date().toLocaleDateString(),
+        msgs: state.msgs.slice()
+      });
+
+      if (!setProjects(list)) return;
+      state.active_id = id;
+
+      const sb = document.getElementById('sidebar');
+      if (sb) sb.classList.remove('collapsed');
+      const btn = document.getElementById('btnSidebar');
+      if (btn) btn.classList.add('active');
+
+      renderProjects();
+      appendMsg('system', '[Saved "' + title.trim() + '"]', false);
+    }
+
+    function loadProject(id) {
+      const list = getProjects();
+      for (let i = 0; i < list.length; i++) {
+        const p = list.slice(i, i + 1).pop();
+        if (p && p.id === id) {
+          const savedMsgs = p.msgs || p.messages || new Array();
+          state.active_id = id;
+          chat.innerHTML = '';
+          state.msgs = new Array();
+          for (let j = 0; j < savedMsgs.length; j++) {
+            const m = savedMsgs.slice(j, j + 1).pop();
+            appendMsg(m.cls, m.text, false);
+            state.msgs.push({ cls: m.cls, text: m.text });
+          }
+          persistChat();
+          renderProjects();
+          appendMsg('system', '[Loaded "' + p.name + '"]', false);
+          return;
+        }
+      }
+    }
+
+
+    function deleteProject(id) {
+      const list = getProjects();
+      const next = new Array();
+      for (let i = 0; i < list.length; i++) {
+        const p = list.slice(i, i + 1).pop();
+        if (p && p.id !== id) next.push(p);
+      }
+      if (state.active_id === id) state.active_id = null;
+      setProjects(next);
+      renderProjects();
+    }
+
+    function newChat() {
+      state.active_id = null;
+      state.msgs = new Array();
+      chat.innerHTML = '';
+      persistChat();
+      renderProjects();
+      sendCmd('/clear');
+    }
+
 function toggleSidebar() {
 sidebar.classList.toggle('collapsed');
 document.getElementById('btnSidebar').classList.toggle('active', !sidebar.classList.contains('collapsed'));
