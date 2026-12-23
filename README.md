@@ -80,3 +80,20 @@ chmod +x /etc/init.d/gemibot-web
 /etc/init.d/gemibot-web enable
 /etc/init.d/gemibot-web start
 ```
+
+
+
+config.ini Options
+```
+
+Key	Default	Description
+host	127.0.0.1	IP address or hostname where gemibot --server is running.
+port	8765	TCP port that gemibot --server listens on.
+web_port	8088	HTTP port that gemibot-web binds to on 0.0.0.0 for browser access.
+web_password	(empty)	Optional HTTP Basic Auth password. If blank or omitted, no login prompt is shown. Any username entered in the login popup becomes that browser session's user_id.
+user_id (or user)	web	Default username registered with gemibot --server if no password/username is entered via HTTP Basic Auth.
+backend	gemini	Default AI backend on startup (gemini for online or local for offline llama-server).
+hide_exec	false	Accepts true/false, 1/0, yes/no, or on/off. When true, [Exec Output] blocks are hidden by default so only final answers show.
+
+config.ini OptionsExport to Sheets
+```
