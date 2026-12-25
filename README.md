@@ -97,3 +97,8 @@ hide_exec	false	Accepts true/false, 1/0, yes/no, or on/off. When true, [Exec Out
 
 config.ini OptionsExport to Sheets
 ```
+  added an https version so mic will work across network.  just edit file name to not have the https extension and compile with
+  ```
+  g++ -O2 -std=c++17 gemibot-web.cpp -o gemibot-web -lpthread -lssl -lcrypto
+```
+  
