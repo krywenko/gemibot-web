@@ -101,4 +101,4 @@ config.ini OptionsExport to Sheets
   ```
   g++ -O2 -std=c++17 gemibot-web.cpp -o gemibot-web -lpthread -lssl -lcrypto
 ```
-  
+there also an universal phone /tablet compatible  index.html if you need one 
