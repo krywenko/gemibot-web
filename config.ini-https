@@ -1,0 +1,9 @@
+host = 0.0.0.0
+port = 8765
+web_port = 8089
+user_id = web
+backend = gemini
+hide_exec = true
+web_password =
+web_cert = cert.pem
+web_key = key.pem
